@@ -1,155 +1,137 @@
 const canvas = document.getElementById("visualizer");
 const ctx = canvas.getContext("2d");
+const configButton = document.getElementById("configButton");
+const configMenu = document.getElementById("configMenu");
+const useSquaresCheckbox = document.getElementById("useSquares");
+const resetButton = document.getElementById("resetButton");
 
-let audioCtx, analyser, source;
-let dataArray, bufferLength;
-
-const defaultConfig = {
-  smoothing: 0.7,
-  barCount: 128,
-  sensitivity: 1,
-  amplification: 1,
-  barXOffset: 0,
-  barYOffset: 0,
-  colorPreset: "solid",
-  customColor: "#00aaff",
-  squareSize: 8,
-  squareSpacing: 2
-};
-
-let config = {...defaultConfig};
-
-// --- Responsive canvas ---
-function resizeCanvas(){
+// resize canvas dynamically
+function resizeCanvas() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
-
-  if(canvas.width < 400){ 
-    config.barCount = Math.max(16, Math.floor(canvas.width / 5));
-    config.squareSize = 4;
-    config.squareSpacing = 1;
-  } else {
-    config.barCount = defaultConfig.barCount;
-    config.squareSize = defaultConfig.squareSize;
-    config.squareSpacing = defaultConfig.squareSpacing;
-  }
 }
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
-// --- Audio setup ---
-navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+let config = {
+  barCount: 48, // fewer bars = big performance boost
+  barWidth: 8,
+  amplification: 1.6,
+  smoothing: 0.7,
+  color: "#00ffaa",
+  useSquares: false,
+  xOffset: 0,
+  yOffset: 0
+};
+
+let audioCtx, analyser, source, dataArray, bufferLength;
+let animationId = null;
+let lastFrame = 0;
+const fpsCap = 30; // cap to 30 FPS for Pi performance
+
+async function setupAudio() {
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   analyser = audioCtx.createAnalyser();
-  source = audioCtx.createMediaStreamSource(stream);
-  source.connect(analyser);
-  analyser.fftSize = 1024;
+  analyser.fftSize = 256; // lower FFT size = fewer bins = faster
   bufferLength = analyser.frequencyBinCount;
   dataArray = new Uint8Array(bufferLength);
+
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  source = audioCtx.createMediaStreamSource(stream);
+  source.connect(analyser);
   draw();
-});
-
-// --- Colors ---
-function getBarColor(i){
-  switch(config.colorPreset){
-    case "rainbow": return `hsl(${(i/config.barCount)*360},100%,60%)`;
-    case "wave": return `hsl(${200+Math.sin(i*0.1+performance.now()/200)*60},100%,60%)`;
-    default: return config.customColor || "#00aaff";
-  }
 }
 
-// --- Draw ---
-function draw(){
-  requestAnimationFrame(draw);
-  analyser.smoothingTimeConstant = config.smoothing;
+function draw(now = 0) {
+  animationId = requestAnimationFrame(draw);
+
+  // FPS cap
+  if (now - lastFrame < 1000 / fpsCap) return;
+  lastFrame = now;
+
   analyser.getByteFrequencyData(dataArray);
+  const width = canvas.width;
+  const height = canvas.height;
+  ctx.clearRect(0, 0, width, height);
 
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  const useSquares = document.getElementById("useSquares").checked;
+  const barSpacing = width / config.barCount;
+  const barWidth = config.barWidth;
+  const offsetX = config.xOffset;
+  const offsetY = config.yOffset;
+  const amp = config.amplification;
+  const hue = config.color;
 
-  if(useSquares){
-    const {squareSize, squareSpacing} = config;
-    const squaresPerRow = Math.ceil(canvas.width / (squareSize + squareSpacing));
+  // Batch all draw calls for speed
+  ctx.beginPath();
+  ctx.fillStyle = hue;
 
-    for(let i = 0; i < squaresPerRow; i++){
-      const dataIndex = i % config.barCount;
-      let value = dataArray[dataIndex] * config.sensitivity * config.amplification;
-      const height = Math.min(value, canvas.height); // cap at canvas height
+  for (let i = 0; i < config.barCount; i++) {
+    const index = Math.floor((i / config.barCount) * bufferLength);
+    const value = dataArray[index];
+    const barHeight = (value / 255) * height * 0.5 * amp;
 
-      const x = i * (squareSize + squareSpacing) + config.barXOffset;
-      const y = canvas.height - height + config.barYOffset;
+    const x = i * barSpacing + offsetX;
+    const y = height / 2 - barHeight / 2 + offsetY;
 
-      ctx.fillStyle = getBarColor(dataIndex);
-      ctx.fillRect(x, y, squareSize, squareSize); // true squares
-    }
-  } else { // Normal bars
-    const barWidth = canvas.width / config.barCount;
-    for(let i=0; i<config.barCount; i++){
-      let value = dataArray[i] * config.sensitivity * config.amplification;
-      const x = i * barWidth + config.barXOffset;
-      const y = canvas.height - value + config.barYOffset;
-      ctx.fillStyle = getBarColor(i);
-      ctx.fillRect(x, y, barWidth, value);
+    if (config.useSquares) {
+      // draw stacked squares for effect
+      const squareSize = barWidth;
+      const numSquares = Math.floor(barHeight / squareSize);
+      for (let j = 0; j < numSquares; j++) {
+        const sy = height / 2 - j * squareSize - offsetY;
+        ctx.rect(x, sy, squareSize, squareSize);
+      }
+    } else {
+      ctx.rect(x, y, barWidth, barHeight);
     }
   }
+  ctx.fill();
 }
 
-// --- Config toggle ---
-const toggleConfig = document.getElementById("toggle-config");
-const configContent = document.getElementById("config-content");
-toggleConfig.addEventListener("click",()=>{
-  if(configContent.style.display==="flex"){
-    configContent.style.display="none";
-  } else {
-    configContent.style.display="flex";
-  }
+// Config UI listeners
+configButton.addEventListener("click", () => {
+  configMenu.classList.toggle("open");
 });
 
-// --- Config sliders ---
-function bindSlider(id, key){
-  const slider = document.getElementById(id);
-  const valueSpan = document.getElementById(id+"Value");
-  slider.addEventListener("input", ()=>{
-    config[key] = parseFloat(slider.value);
-    valueSpan.textContent = slider.value;
+document.getElementById("barCount").addEventListener("input", (e) => {
+  config.barCount = +e.target.value;
+});
+document.getElementById("amplification").addEventListener("input", (e) => {
+  config.amplification = +e.target.value;
+});
+document.getElementById("smoothing").addEventListener("input", (e) => {
+  config.smoothing = +e.target.value;
+  if (analyser) analyser.smoothingTimeConstant = config.smoothing;
+});
+document.getElementById("color").addEventListener("input", (e) => {
+  config.color = e.target.value;
+});
+document.getElementById("xOffset").addEventListener("input", (e) => {
+  config.xOffset = +e.target.value;
+});
+document.getElementById("yOffset").addEventListener("input", (e) => {
+  config.yOffset = +e.target.value;
+});
+useSquaresCheckbox.addEventListener("change", (e) => {
+  config.useSquares = e.target.checked;
+});
+resetButton.addEventListener("click", () => {
+  config = {
+    barCount: 48,
+    barWidth: 8,
+    amplification: 1.6,
+    smoothing: 0.7,
+    color: "#00ffaa",
+    useSquares: false,
+    xOffset: 0,
+    yOffset: 0
+  };
+  if (analyser) analyser.smoothingTimeConstant = config.smoothing;
+  document.querySelectorAll("#configMenu input").forEach(inp => {
+    if (inp.type === "range") inp.value = config[inp.id];
+    if (inp.type === "color") inp.value = config.color;
   });
-}
-bindSlider("smoothing","smoothing");
-bindSlider("barCount","barCount");
-bindSlider("sensitivity","sensitivity");
-bindSlider("amplification","amplification");
-bindSlider("barXOffset","barXOffset");
-bindSlider("barYOffset","barYOffset");
-
-// --- Color preset ---
-const colorPresetSelect = document.getElementById("colorPreset");
-colorPresetSelect.addEventListener("change", ()=>{
-  config.colorPreset = colorPresetSelect.value;
+  useSquaresCheckbox.checked = false;
 });
 
-// --- Custom hex color ---
-const hexInput = document.getElementById("hexColor");
-hexInput.addEventListener("input", ()=>{
-  config.customColor = hexInput.value;
-});
-
-// --- Reset config ---
-const resetBtn = document.getElementById("reset-config");
-resetBtn.addEventListener("click", ()=>{
-  config = {...defaultConfig};
-  document.getElementById("smoothing").value = config.smoothing;
-  document.getElementById("smoothingValue").textContent = config.smoothing;
-  document.getElementById("barCount").value = config.barCount;
-  document.getElementById("barCountValue").textContent = config.barCount;
-  document.getElementById("sensitivity").value = config.sensitivity;
-  document.getElementById("sensitivityValue").textContent = config.sensitivity;
-  document.getElementById("amplification").value = config.amplification;
-  document.getElementById("amplificationValue").textContent = config.amplification;
-  document.getElementById("barXOffset").value = config.barXOffset;
-  document.getElementById("barXOffsetValue").textContent = config.barXOffset;
-  document.getElementById("barYOffset").value = config.barYOffset;
-  document.getElementById("barYOffsetValue").textContent = config.barYOffset;
-  colorPresetSelect.value = config.colorPreset;
-  hexInput.value = config.customColor;
-  document.getElementById("useSquares").checked = false;
-});
+setupAudio();
