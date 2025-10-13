@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Audio Visualizer</title>
+  <title>Visualizer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,37 +11,58 @@
 
   <button id="configButton">⚙️</button>
 
-  <div id="configMenu">
-    <h2>Visualizer Config</h2>
+  <div id="configMenu" class="hidden">
+    <h2>Config</h2>
+    
+    <div class="config-row">
+      <label>Sensitivity</label>
+      <input type="range" id="sensitivity" min="0.1" max="5" step="0.1" value="1">
+      <span id="sensitivityValue">1.0</span>
+    </div>
 
-    <label>Bar Count
-      <input id="barCount" type="range" min="8" max="128" value="48">
-    </label>
-    <label>Amplification
-      <input id="amplification" type="range" min="0.5" max="3" step="0.1" value="1.6">
-    </label>
-    <label>Smoothing
-      <input id="smoothing" type="range" min="0" max="1" step="0.1" value="0.7">
-    </label>
-    <label>Color
-      <input id="color" type="color" value="#00ffaa">
-    </label>
-    <label>X Offset
-      <input id="xOffset" type="range" min="-200" max="200" value="0">
-    </label>
-    <label>Y Offset
-      <input id="yOffset" type="range" min="-200" max="200" value="0">
-    </label>
+    <div class="config-row">
+      <label>Amplification</label>
+      <input type="range" id="amplification" min="0.1" max="5" step="0.1" value="1">
+      <span id="amplificationValue">1.0</span>
+    </div>
 
-    <label>
+    <div class="config-row">
+      <label>Smoothing</label>
+      <input type="range" id="smoothing" min="0" max="0.99" step="0.01" value="0.8">
+      <span id="smoothingValue">0.8</span>
+    </div>
+
+    <div class="config-row">
+      <label>Bar Count</label>
+      <input type="range" id="barCount" min="16" max="256" step="8" value="64">
+      <span id="barCountValue">64</span>
+    </div>
+
+    <div class="config-row">
+      <label>Color</label>
+      <input type="color" id="colorPicker" value="#00ffcc">
+    </div>
+
+    <div class="config-row">
+      <label>Use Squares</label>
       <input type="checkbox" id="useSquares">
-      Use Squares
-    </label>
+    </div>
 
-    <button id="resetButton">Reset to Default</button>
+    <div class="config-row">
+      <label>X Offset</label>
+      <input type="range" id="xOffset" min="-200" max="200" step="1" value="0">
+      <span id="xOffsetValue">0</span>
+    </div>
+
+    <div class="config-row">
+      <label>Y Offset</label>
+      <input type="range" id="yOffset" min="-200" max="200" step="1" value="0">
+      <span id="yOffsetValue">0</span>
+    </div>
+
+    <button id="resetButton">Reset Defaults</button>
   </div>
 
-  <!-- ✅ JS loaded last to prevent "null" errors -->
   <script src="app.js"></script>
 </body>
 </html>
