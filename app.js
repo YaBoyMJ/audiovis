@@ -7,7 +7,6 @@ const configButton = document.getElementById("configButton");
 const configMenu = document.getElementById("configMenu");
 const resetButton = document.getElementById("resetButton");
 
-// Default config
 let config = {
   sensitivity: 1.0,
   amplification: 1.0,
@@ -20,9 +19,7 @@ let config = {
 };
 
 // Toggle menu
-configButton.addEventListener("click", () => {
-  configMenu.classList.toggle("hidden");
-});
+configButton.addEventListener("click", () => configMenu.classList.toggle("hidden"));
 
 // Reset button
 resetButton.addEventListener("click", () => {
@@ -89,12 +86,13 @@ navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
     analyser.getByteFrequencyData(dataArray);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const barWidth = (canvas.width / config.barCount);
+    const barWidth = canvas.width / config.barCount; // always fill screen
     let x = config.xOffset;
     const color = config.color;
 
     for (let i = 0; i < config.barCount; i++) {
-      const barHeight = (dataArray[i] * config.sensitivity) ** config.amplification * 0.01;
+      const val = dataArray[Math.floor((i / config.barCount) * bufferLength)];
+      const barHeight = (val * config.sensitivity) ** config.amplification * 0.01;
       const height = Math.min(barHeight, canvas.height);
       const y = canvas.height - height + config.yOffset;
 
@@ -105,7 +103,7 @@ navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
           ctx.fillRect(x, y + j, squareSize, squareSize);
         }
       } else {
-        ctx.fillRect(x, y, barWidth - 2, height);
+        ctx.fillRect(x, y, barWidth - 1, height);
       }
       x += barWidth;
     }
